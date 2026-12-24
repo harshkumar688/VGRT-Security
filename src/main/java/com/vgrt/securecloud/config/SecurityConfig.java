@@ -33,6 +33,7 @@ public class SecurityConfig {
 
     @Bean SecurityFilterChain securityFilterChain(HttpSecurity http, LoginAuditHandlers handlers) throws Exception {
         return http
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/register", "/verify-otp", "/verify-otp/resend"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/",
