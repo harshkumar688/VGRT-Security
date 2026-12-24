@@ -16,9 +16,12 @@ public class AccountService {
     private final UserAccountRepository users;
     private final PasswordEncoder encoder;
     private final AuditService audit;
+    private final EmailService emailService;
 
-    public AccountService(UserAccountRepository users, PasswordEncoder encoder, AuditService audit) {
-        this.users = users; this.encoder = encoder; this.audit = audit;
+    public record OtpDispatchResult(boolean sentByEmail, String demoOtp) {}
+
+    public AccountService(UserAccountRepository users, PasswordEncoder encoder, AuditService audit, EmailService emailService) {
+        this.users = users; this.encoder = encoder; this.audit = audit; this.emailService = emailService;
     }
 
     private String generateOtp() {
@@ -26,7 +29,7 @@ public class AccountService {
     }
 
     @Transactional
-    public String register(String emailOrUsername, String password) {
+    public OtpDispatchResult register(String emailOrUsername, String password) {
         String normalized = emailOrUsername == null ? "" : emailOrUsername.trim().toLowerCase(Locale.ROOT);
         boolean isEmail = normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") && normalized.length() <= 80;
         boolean isUser = normalized.matches("[a-z0-9][a-z0-9._-]{2,39}");
@@ -45,9 +48,13 @@ public class AccountService {
         account.setOtpHash(encoder.encode(otp));
         account.setOtpExpiresAt(Instant.now().plus(Duration.ofMinutes(10)));
         users.save(account);
-        audit.record(normalized, "REGISTRATION", null, "SUCCESS", "Account created; 6-digit OTP verification pending");
-        System.out.println("[V-GRT OTP] Verification OTP for " + normalized + ": " + otp);
-        return otp;
+        boolean sent = emailService.sendOtpEmail(normalized, otp);
+        audit.record(normalized, "REGISTRATION", null, "SUCCESS",
+                sent ? "Account created; OTP emailed" : "Account created; OTP pending (SMTP not configured)");
+        if (!sent) {
+            System.out.println("[V-GRT OTP] Verification OTP for " + normalized + ": " + otp);
+        }
+        return new OtpDispatchResult(sent, sent ? null : otp);
     }
 
     @Transactional
@@ -76,7 +83,7 @@ public class AccountService {
     }
 
     @Transactional
-    public String resendOtp(String emailOrUsername) {
+    public OtpDispatchResult resendOtp(String emailOrUsername) {
         String normalized = emailOrUsername == null ? "" : emailOrUsername.trim().toLowerCase(Locale.ROOT);
         UserAccount account = users.findByUsername(normalized)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found."));
@@ -87,8 +94,12 @@ public class AccountService {
         account.setOtpHash(encoder.encode(otp));
         account.setOtpExpiresAt(Instant.now().plus(Duration.ofMinutes(10)));
         users.save(account);
-        audit.record(normalized, "EMAIL_OTP_RESEND", null, "SUCCESS", "New 6-digit OTP issued");
-        System.out.println("[V-GRT OTP] Resent OTP for " + normalized + ": " + otp);
-        return otp;
+        boolean sent = emailService.sendOtpEmail(normalized, otp);
+        audit.record(normalized, "EMAIL_OTP_RESEND", null, "SUCCESS",
+                sent ? "New OTP emailed" : "New OTP issued (SMTP not configured)");
+        if (!sent) {
+            System.out.println("[V-GRT OTP] Resent OTP for " + normalized + ": " + otp);
+        }
+        return new OtpDispatchResult(sent, sent ? null : otp);
     }
 }

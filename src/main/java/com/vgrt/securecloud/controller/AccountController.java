@@ -26,10 +26,14 @@ public class AccountController {
     public String register(@Valid @ModelAttribute("registration") RegistrationForm form, BindingResult errors, RedirectAttributes flash) {
         if (!errors.hasErrors()) {
             try {
-                String otp = accounts.register(form.username, form.password);
+                var result = accounts.register(form.username, form.password);
                 flash.addFlashAttribute("pendingEmail", form.username.trim().toLowerCase(java.util.Locale.ROOT));
-                flash.addFlashAttribute("demoOtp", otp);
-                flash.addFlashAttribute("info", "A 6-digit OTP has been generated to verify your email.");
+                if (result.sentByEmail()) {
+                    flash.addFlashAttribute("info", "A 6-digit OTP has been sent to your email address. Check your inbox (and spam folder).");
+                } else {
+                    flash.addFlashAttribute("demoOtp", result.demoOtp());
+                    flash.addFlashAttribute("info", "SMTP is not configured yet — showing your OTP below for testing.");
+                }
                 return "redirect:/verify-otp";
             } catch (IllegalArgumentException ex) { errors.reject("registration", ex.getMessage()); }
         }
@@ -62,10 +66,14 @@ public class AccountController {
     @PostMapping("/verify-otp/resend")
     public String resendOtp(@RequestParam("email") String email, RedirectAttributes flash) {
         try {
-            String otp = accounts.resendOtp(email);
+            var result = accounts.resendOtp(email);
             flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
-            flash.addFlashAttribute("demoOtp", otp);
-            flash.addFlashAttribute("info", "A new 6-digit OTP has been generated.");
+            if (result.sentByEmail()) {
+                flash.addFlashAttribute("info", "A new 6-digit OTP has been sent to your email address.");
+            } else {
+                flash.addFlashAttribute("demoOtp", result.demoOtp());
+                flash.addFlashAttribute("info", "SMTP is not configured yet — showing your new OTP below for testing.");
+            }
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
             flash.addFlashAttribute("error", ex.getMessage());
