@@ -1,54 +1,72 @@
 # Cloud Data Security Enhancement System Using V-GRT Methodology
 
-Basic V1 prototype implementing account registration/login, per-account file isolation, encrypted upload/download, and security audit events.
+A Spring Boot application implementing the **V-GRT** (**V**irtualization, **G**overnance, **R**isk Assessment, **T**rustworthy Security) methodology for encrypted personal file storage and multi-tenant organization workspaces.
 
 ## What is implemented
 
-- Java 25, Spring Boot 4.1.2, Spring MVC, Spring Security, Spring Data JPA, Thymeleaf, Maven.
-- Public account registration; passwords are stored as BCrypt hashes. Registration requires a 12–72 character password.
-- Each account sees and downloads only its own files. File downloads use an owner-scoped database query; an unknown or foreign file ID returns 404 and creates a denial audit event.
-- Uploads up to 10 MB are encrypted in the backend with a fresh AES-256-GCM key and nonce. The file key is wrapped with RSA-OAEP using SHA-256/MGF1-SHA-256. A SHA-256 digest of the original bytes is verified on download.
-- Only ciphertext is written under the protected object directory. The database stores metadata, nonce, digest and RSA-wrapped AES key, not plaintext file bytes.
-- Audit events cover registration, successful and failed login, upload, download and denied file access. Events contain no password or key material.
-- CSRF protection remains enabled for browser forms. A limited audit view is available to users whose `role` is `ADMIN`.
+- **Tech Stack:** Java 21+, Spring Boot 4.1.2, Spring MVC, Spring Security, Spring Data JPA, Thymeleaf, Maven, H2 (local demo) / MySQL 8 (optional persistent storage).
+- **Authentication & Personal Isolation:** Public account registration/login with BCrypt (cost 12) password hashing (12–72 character password requirement). Each account sees and downloads only its own files via owner-scoped database queries; unknown or foreign file IDs return `404` and record a `DENIED` audit event.
+- **Hybrid Envelope Encryption:** Uploads up to 10 MB are encrypted on the backend with a fresh **AES-256-GCM** key and nonce. The symmetric file key is wrapped with **RSA-OAEP (SHA-256 / MGF1-SHA-256)**. Only ciphertext is written under the protected object directory; the database stores metadata, nonce, SHA-256 digest, and RSA-wrapped AES key.
+- **Integrity Verification & Deletion:** SHA-256 digests are verified automatically on download and manually via `/files/{id}/verify` (and JSON API `POST /api/files/{id}/verify`). Users can permanently purge encrypted files from disk and database via `/files/{id}/delete`.
+- **Organization / Community Workspaces (`/workspaces`):**
+  - **Admin (Create Workspace):** Generates a unique **Workspace ID** (e.g., `WS-7K2M9Q`) and a random 10-character **Access Key / Password** (stored as a BCrypt hash). The credentials are displayed in a one-time confirmation banner after creation or key rotation.
+  - **User (Join Workspace):** Users enter the **Workspace ID** and **Access Key** provided by the admin to unlock and join the workspace as a `MEMBER`.
+  - **Role-Based Access Control (RBAC):** Supports `OWNER`, `ADMIN`, `MEMBER`, and `VIEWER` roles:
+    - `VIEWER`: Read-only access (download and verify workspace files).
+    - `MEMBER`: Upload, download, verify, and delete own uploaded files.
+    - `ADMIN` / `OWNER`: Manage workspace members & roles, delete any workspace file, and rotate the workspace Access Key.
+- **Live Risk Assessment (`/risk`):** Deterministic posture scoring recalculated from active audit telemetry (`POST /risk/reassess`).
+- **Governance & Security Center (`/governance`, `/security`):** Account-level security status, control overview, and policy documentation.
+- **Tamper-Evident Audit Ledger (`/admin/audit`):** Chronological security events (registration, login success/failure, file upload/download/verify/delete/denied, workspace create/join/role-update/member-add/remove/key-rotate) linked via a **SHA-256 hash chain** (`previousHash` → `recordHash`). Accessible only to users with the `ADMIN` role.
+- **CSRF Protection:** Enabled for browser forms across the application.
 
-V-GRT in this prototype means **Virtualization** through logical per-account isolation, **Governance** through account-scoped ownership and administrator audit access, and **Trustworthy Security** through encryption and integrity verification. Rule-based risk assessment, recommendations, file sharing/permission grants, tenant workspaces, data classification, retention rules, and evaluation-run comparisons are not implemented in this basic V1.
+## How It Works (Workflow)
+
+1. **Register & Sign In:** Create an account at `/register` and sign in at `/login`. Passwords are hashed with BCrypt (cost 12).
+2. **Personal Encrypted Vault (`/files` & `/upload`):**
+   - Upload a file (≤ 10 MB) → backend encrypts bytes with a fresh AES-256-GCM key & nonce → wraps key with RSA-OAEP → writes ciphertext to `./data/objects/{uuid}.bin` → saves metadata + SHA-256 digest in DB → logs `FILE_UPLOAD` in the audit chain.
+   - Download or verify → backend unwraps key, decrypts ciphertext, verifies SHA-256 digest & GCM auth tag → logs `FILE_DOWNLOAD` / `INTEGRITY_CHECK`.
+3. **Organization Workspaces (`/workspaces`):**
+   - Choose **Admin · Create Workspace** → enter name/description → receive unique **Workspace ID** (`WS-XXXXXX`) and **Access Key / Password**.
+   - Share the ID and Key with employees/team members (or add them directly by username).
+   - Employees choose **User · Join with ID & Key** → enter the credentials → gain access to shared encrypted workspace files according to their role.
+   - Admins can rotate the Access Key anytime to revoke old credentials.
+4. **Risk, Governance & Auditing:**
+   - Visit `/dashboard`, `/security`, `/risk`, and `/governance` to inspect metrics and recalculate risk posture.
+   - `ADMIN` users visit `/admin/audit` to review and verify the SHA-256 hash-chained audit ledger.
 
 ## Platform Pages & Routes
 
-- `/` — Premium Overview Home (Problem statement, V-GRT methodology preview, data flow overview, CTA)
-- `/dashboard` — Enterprise Security Dashboard (User account status, file metrics, 7-day activity trend chart, payload composition, risk assessment summary, recent audit timeline, quick upload/download shortcuts)
-- `/vault` — Personal Encrypted Vault (Multi-tenant file list, per-object encryption status, direct download with SHA-256 integrity check)
-- `/about` — About the Project (Problem statement, importance of cloud security, project objectives, proposed solution, scope and limitations matrix)
-- `/methodology` — V-GRT Methodology (In-depth analysis of Virtualization, Governance, Risk Assessment, and Trustworthy Cryptography)
-- `/architecture` — System Architecture (Interactive 10-stage end-to-end pipeline diagram, component connectivity breakdown, technical implementation matrix)
-- `/admin/audit` — Forensic Audit Ledger (Chronological audit history with outcome status and timestamps for compliance auditing)
+| Route | Description |
+|---|---|
+| `/` | Overview homepage (V-GRT architecture, interactive terminal preview, real feature links) |
+| `/dashboard` | Security dashboard with user account status, file metrics, and activity summary |
+| `/files` (`/vault`) | Personal encrypted file vault (list, download, verify integrity, delete) |
+| `/upload` | Secure file upload form (AES-256-GCM + RSA-OAEP) |
+| `/workspaces` | Organization workspaces — Admin create (ID + Access Key) or User join |
+| `/workspaces/{id}` | Workspace detail — shared encrypted files, member & role management, key rotation |
+| `/security` | Security center overview |
+| `/risk` | Live risk posture assessment (`POST /risk/reassess`) |
+| `/governance` | Governance and policies overview |
+| `/admin/audit` | Tamper-evident SHA-256 hash-chained audit ledger (`ADMIN` role only) |
+| `/about` | About the project |
+| `/methodology` | V-GRT methodology overview |
+| `/architecture` | System architecture overview |
+| `/login` / `/register` | Authentication pages |
 
+## Run Locally
 
-## Run locally
+- **Prerequisites:** JDK 21+ (or JDK 23/25). Network access is needed the first time Maven Wrapper downloads dependencies.
+- On Windows PowerShell, run:
+  ```powershell
+  .\run-local.ps1
+  ```
+  *(Or run `run-local.cmd`.)* It builds the project, generates an ephemeral RSA key pair for the session, and starts Spring Boot at **`http://localhost:8081`**.
+- The default database is in-memory H2, so accounts, workspaces, audit records, and file metadata are cleared when the app stops.
 
-- JDK 25.
-- Network access the first time Maven Wrapper downloads Maven and Maven resolves dependencies.
+## MySQL Setup (Optional)
 
-On Windows, run `run-local.cmd` from this project directory. It builds the app, generates an RSA key pair for that process, and starts the server at `http://localhost:8080`. The default database is in-memory H2, so accounts and file metadata are cleared when the app stops. This is for local evaluation only; do not use it for important data.
-
-To view the app from another device on the same trusted Wi-Fi, open this project folder in VS Code, press `Ctrl+Shift+P`, run **Tasks: Run Task**, and choose **Run V-GRT on local network**. The VS Code terminal shows startup output and network instructions. On the other device, open `http://<this-PC-IPv4-address>:8080`; find the address with `ipconfig` on the PC. If prompted, allow Java through Windows Firewall for private networks. This is LAN-only demo access, not public internet hosting. Stop the task with `Ctrl+C`.
-
-The included `mvnw.cmd` bootstraps Maven 3.9.11 in the user's Maven wrapper cache if `mvn` is not installed.
-
-## Vercel preview deployment
-
-Vercel's Container Runtime can build the root `Dockerfile` and run this Spring Boot HTTP app. Import this repository in Vercel after pushing the deployment files to GitHub, keep the project root at the repository root, and use the Container framework preset if Vercel does not select it automatically. The image listens on Vercel's `PORT` and binds to all container interfaces.
-
-Without database or crypto environment variables, the container generates temporary RSA keys and uses the default in-memory H2 database plus `/tmp` file storage. This is only suitable for a disposable preview: Vercel may start multiple instances or scale them down, and accounts, audit records, keys, and uploaded files are not durable. For a persistent deployment, configure an external MySQL database and persistent object storage, provide stable `VGRT_RSA_PUBLIC_KEY` and `VGRT_RSA_PRIVATE_KEY` values as Vercel secrets, and add an object-storage adapter; the current file service writes to the local filesystem and does not yet support remote object storage.
-
-## MySQL setup (optional)
-
-For persistent MySQL storage, use MySQL 8 Community Edition and configure the database and least-privilege account below. Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` before starting the application. Also set a persistent RSA key pair as `VGRT_RSA_PUBLIC_KEY` and `VGRT_RSA_PRIVATE_KEY`; the local launcher deliberately generates a new pair each time and should not be used with persistent data.
-
-### Create the MySQL database
-
-In MySQL, create an application database and least-privilege account (change the password):
+For persistent MySQL 8 storage, create a database and least-privilege user, then configure environment variables before starting:
 
 ```sql
 CREATE DATABASE vgrt_securecloud CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -56,49 +74,27 @@ CREATE USER 'vgrt_app'@'localhost' IDENTIFIED BY 'replace-with-a-long-password';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON vgrt_securecloud.* TO 'vgrt_app'@'localhost';
 ```
 
-Set `DB_URL` to `jdbc:mysql://localhost:3306/vgrt_securecloud?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC`, `DB_USERNAME` to `vgrt_app`, and `DB_PASSWORD` to the password you chose. Hibernate `ddl-auto=update` is enabled for this prototype; use reviewed migrations before production use.
-
-## Generate RSA keys (PowerShell)
-
-From this project directory:
+Set a persistent RSA key pair (`VGRT_RSA_PUBLIC_KEY` and `VGRT_RSA_PRIVATE_KEY`) generated via:
 
 ```powershell
-.\mvnw.cmd package
-$keyLines = java -jar .\target\secure-cloud-0.1.0.jar --generate-crypto-keys
-$env:VGRT_RSA_PUBLIC_KEY = (($keyLines | Select-String '^VGRT_RSA_PUBLIC_KEY=').Line -split '=', 2)[1]
-$env:VGRT_RSA_PRIVATE_KEY = (($keyLines | Select-String '^VGRT_RSA_PRIVATE_KEY=').Line -split '=', 2)[1]
-$env:DB_PASSWORD = 'replace-with-a-long-password'
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd -DskipTests package
+java -jar .\target\secure-cloud-0.1.0.jar --generate-crypto-keys
 ```
 
-The generated private key is printed once so you can set it in the current shell. Keep it secret, do not paste it into source control or chat, and back it up securely: losing it makes stored files undecryptable. A newly generated RSA key pair cannot decrypt files encrypted with a previous pair. Use a persistent secret manager/keystore and key rotation plan for any deployment beyond a disposable demo.
-
-For manual startup, run `mvnw.cmd spring-boot:run` after setting those environment variables. The default encrypted storage directory is `./data/objects`; it can be changed with `VGRT_STORAGE_ROOT`.
-
-## Administrator audit view
-
-New accounts have the `USER` role. To grant audit-view access, sign in to MySQL as a database administrator and promote a specific account:
-
-```sql
-UPDATE app_users SET role = 'ADMIN' WHERE username = 'your-account';
-```
-
-Sign out and back in, then use the Audit link. Do not expose the database account or grant route to ordinary users.
+> Keep the private key secret and backed up securely — losing it makes previously stored encrypted files undecryptable.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_URL` | `jdbc:mysql://localhost:3306/vgrt_securecloud?...` | MySQL JDBC URL |
+| `DB_URL` | in-memory H2 (local) | MySQL JDBC URL |
 | `DB_USERNAME` | `vgrt_app` | MySQL application user |
 | `DB_PASSWORD` | `change-me` | MySQL application password |
 | `VGRT_STORAGE_ROOT` | `./data/objects` | Directory containing encrypted object bytes |
 | `VGRT_RSA_PUBLIC_KEY` | unset | Base64-encoded X.509 RSA public key |
 | `VGRT_RSA_PRIVATE_KEY` | unset | Base64-encoded PKCS#8 RSA private key |
-| `PORT` | `8080` | HTTP port |
+| `PORT` | `8081` (`run-local.ps1`) / `8080` | HTTP port |
 
-## Security scope and limitations
+## Security Scope & Limitations
 
-This is an educational, single-process prototype. The private RSA key is supplied as an environment variable; environment variables are a demo provisioning mechanism, not a full key-management service. The prototype has no rate limiting/account lockout, email verification, password reset, multi-user tenant workspaces, file sharing, configurable risk rules, recommendations, retention/deletion policy, or comparative evaluation dashboard. `ddl-auto=update` is for local development only. Serve behind HTTPS for any network use. An administrator may read audit events, but does not receive access to user file downloads.
-
-No source from the legacy JSP project was copied into this implementation. Its hardcoded credentials, SQL concatenation, and legacy crypto were excluded.
+This is an educational, single-process prototype. Local demos use in-memory H2 storage and ephemeral RSA keys passed via environment variables (not a hardware security module or external KMS). Features not currently implemented include rate limiting / account lockout, email verification, password reset, data classification labels, retention/auto-expiry rules, and remote cloud object storage adapters. Serve behind HTTPS for any network deployment.
