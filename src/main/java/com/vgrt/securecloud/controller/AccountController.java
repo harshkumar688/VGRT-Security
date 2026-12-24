@@ -29,10 +29,9 @@ public class AccountController {
                 var result = accounts.register(form.username, form.password);
                 flash.addFlashAttribute("pendingEmail", form.username.trim().toLowerCase(java.util.Locale.ROOT));
                 if (result.sentByEmail()) {
-                    flash.addFlashAttribute("info", "A 6-digit OTP has been sent to your email address. Check your inbox (and spam folder).");
+                    flash.addFlashAttribute("info", "A 6-digit OTP has been sent to your email inbox. Please enter it below to verify your account.");
                 } else {
-                    flash.addFlashAttribute("demoOtp", result.demoOtp());
-                    flash.addFlashAttribute("info", "SMTP is not configured yet — showing your OTP below for testing.");
+                    flash.addFlashAttribute("error", "Could not send OTP email. Configure MAIL_USERNAME and MAIL_PASSWORD (Gmail App Password) on the server.");
                 }
                 return "redirect:/verify-otp";
             } catch (IllegalArgumentException ex) { errors.reject("registration", ex.getMessage()); }
@@ -69,10 +68,9 @@ public class AccountController {
             var result = accounts.resendOtp(email);
             flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
             if (result.sentByEmail()) {
-                flash.addFlashAttribute("info", "A new 6-digit OTP has been sent to your email address.");
+                flash.addFlashAttribute("info", "A new 6-digit OTP has been sent to your email inbox.");
             } else {
-                flash.addFlashAttribute("demoOtp", result.demoOtp());
-                flash.addFlashAttribute("info", "SMTP is not configured yet — showing your new OTP below for testing.");
+                flash.addFlashAttribute("error", "Could not send OTP email. Configure MAIL_USERNAME and MAIL_PASSWORD (Gmail App Password) on the server.");
             }
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));

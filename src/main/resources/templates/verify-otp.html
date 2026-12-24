@@ -33,12 +33,6 @@
     <div class="notice error" th:if="${error}" th:text="${error}"></div>
     <div class="notice success" th:if="${info}" th:text="${info}"></div>
 
-    <!-- Demo OTP Banner (shown when SMTP email is not configured) -->
-    <div th:if="${demoOtp}" style="background: rgba(34,197,94,0.1); border: 1px solid #22c55e; border-radius: var(--radius-sm); padding: 12px; margin-bottom: 14px; text-align: center;">
-      <div class="text-xs text-muted" style="margin-bottom: 4px;">Demo Mode OTP (no SMTP server configured)</div>
-      <div class="font-mono" style="font-size: 1.5rem; font-weight: 700; letter-spacing: 0.25em; color: #22c55e;" th:text="${demoOtp}">123456</div>
-    </div>
-
     <form th:action="@{/verify-otp}" method="post" class="auth-form">
       <div class="form-group">
         <label for="email" class="form-label">
