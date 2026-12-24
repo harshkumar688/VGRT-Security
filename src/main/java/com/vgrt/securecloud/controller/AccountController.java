@@ -6,6 +6,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.vgrt.securecloud.service.AccountService;
@@ -25,12 +26,51 @@ public class AccountController {
     public String register(@Valid @ModelAttribute("registration") RegistrationForm form, BindingResult errors, RedirectAttributes flash) {
         if (!errors.hasErrors()) {
             try {
-                accounts.register(form.username, form.password);
-                flash.addFlashAttribute("success", "Account created. You can now sign in.");
-                return "redirect:/login";
+                String otp = accounts.register(form.username, form.password);
+                flash.addFlashAttribute("pendingEmail", form.username.trim().toLowerCase(java.util.Locale.ROOT));
+                flash.addFlashAttribute("demoOtp", otp);
+                flash.addFlashAttribute("info", "A 6-digit OTP has been generated to verify your email.");
+                return "redirect:/verify-otp";
             } catch (IllegalArgumentException ex) { errors.reject("registration", ex.getMessage()); }
         }
         return "register";
+    }
+
+    @GetMapping("/verify-otp")
+    public String verifyOtpForm(@RequestParam(value = "email", required = false) String email, Model model) {
+        if (email != null && !model.containsAttribute("pendingEmail")) {
+            model.addAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
+        }
+        return "verify-otp";
+    }
+
+    @PostMapping("/verify-otp")
+    public String verifyOtp(@RequestParam("email") String email,
+                            @RequestParam("otp") String otp,
+                            RedirectAttributes flash) {
+        try {
+            accounts.verifyOtp(email, otp);
+            flash.addFlashAttribute("success", "Email verified successfully! You can now sign in with your email and password.");
+            return "redirect:/login";
+        } catch (IllegalArgumentException ex) {
+            flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
+            flash.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/verify-otp";
+        }
+    }
+
+    @PostMapping("/verify-otp/resend")
+    public String resendOtp(@RequestParam("email") String email, RedirectAttributes flash) {
+        try {
+            String otp = accounts.resendOtp(email);
+            flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
+            flash.addFlashAttribute("demoOtp", otp);
+            flash.addFlashAttribute("info", "A new 6-digit OTP has been generated.");
+        } catch (IllegalArgumentException ex) {
+            flash.addFlashAttribute("pendingEmail", email.trim().toLowerCase(java.util.Locale.ROOT));
+            flash.addFlashAttribute("error", ex.getMessage());
+        }
+        return "redirect:/verify-otp";
     }
 
     public static class RegistrationForm {

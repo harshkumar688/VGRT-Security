@@ -20,6 +20,7 @@ public class SecurityConfig {
     @Bean UserDetailsService userDetailsService(UserAccountRepository users) {
         return username -> users.findByUsername(username.toLowerCase(java.util.Locale.ROOT))
                 .map(account -> User.withUsername(account.getUsername()).password(account.getPasswordHash())
+                        .disabled(!account.isEmailVerified())
                         .roles(account.getRole()).build())
                 .orElseThrow(() -> new org.springframework.security.core.userdetails.UsernameNotFoundException("User not found"));
     }
@@ -42,6 +43,8 @@ public class SecurityConfig {
                                 "/architecture-diagram.svg",
                                 "/login",
                                 "/register",
+                                "/verify-otp",
+                                "/verify-otp/resend",
                                 "/app.css",
                                 "/app.js",
                                 "/sample-output.html",
