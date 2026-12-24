@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signing in · V-GRT Secure Cloud</title>
+  <link rel="stylesheet" th:href="@{/app.css}">
+</head>
+<body class="auth-viewport">
+  <main class="auth-box card" style="text-align:center;">
+    <div class="auth-header">
+      <div class="brand-glyph">V</div>
+      <div class="eyebrow">SUPABASE AUTH</div>
+      <h1>Verifying your session…</h1>
+      <p id="statusText" class="text-sm text-muted">Completing secure authentication.</p>
+    </div>
+  </main>
+
+  <script>
+    (function() {
+      var hash = window.location.hash.substring(1);
+      var params = new URLSearchParams(hash);
+      var accessToken = params.get('access_token');
+      var status = document.getElementById('statusText');
+
+      if (!accessToken) {
+        status.textContent = 'No authentication token found. Redirecting to login...';
+        setTimeout(function() { window.location.href = '/login'; }, 1500);
+        return;
+      }
+
+      fetch('/auth/supabase/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken: accessToken })
+      })
+      .then(function(res) { return res.json().then(function(d) { return { ok: res.ok, data: d }; }); })
+      .then(function(result) {
+        if (result.ok && result.data.redirect) {
+          window.location.href = result.data.redirect;
+        } else {
+          status.textContent = result.data.error || 'Authentication failed. Redirecting...';
+          setTimeout(function() { window.location.href = '/login'; }, 2000);
+        }
+      })
+      .catch(function() {
+        status.textContent = 'Network error. Redirecting to login...';
+        setTimeout(function() { window.location.href = '/login'; }, 2000);
+      });
+    })();
+  </script>
+</body>
+</html>

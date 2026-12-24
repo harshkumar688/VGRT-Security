@@ -33,7 +33,7 @@ public class SecurityConfig {
 
     @Bean SecurityFilterChain securityFilterChain(HttpSecurity http, LoginAuditHandlers handlers) throws Exception {
         return http
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/register", "/verify-otp", "/verify-otp/resend"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/register", "/verify-otp", "/verify-otp/resend", "/auth/supabase/**"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/",
@@ -46,6 +46,7 @@ public class SecurityConfig {
                                 "/register",
                                 "/verify-otp",
                                 "/verify-otp/resend",
+                                "/auth/supabase/**",
                                 "/app.css",
                                 "/app.js",
                                 "/sample-output.html",
