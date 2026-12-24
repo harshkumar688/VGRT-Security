@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: html-head('Workspace Details')}"></head>
+<body>
+<div class="app-shell">
+
+  <!-- Reusable Sidebar Navigation -->
+  <div th:replace="~{fragments/layout :: sidebar('workspaces')}"></div>
+
+  <!-- Main Content Wrap -->
+  <div class="app-main-wrap">
+
+    <!-- Reusable Topbar Header -->
+    <div th:replace="~{fragments/layout :: topbar('Workspaces', 'Workspace Details')}"></div>
+
+    <!-- Page Container -->
+    <main class="page-container">
+
+      <!-- Alert Notices -->
+      <div class="notice success" th:if="${success}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <span th:text="${success}">Operation completed successfully.</span>
+      </div>
+      <div class="notice error" th:if="${error}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+        <span th:text="${error}">An error occurred.</span>
+      </div>
+
+      <!-- Page Header & Actions -->
+      <section class="page-header">
+        <div class="page-header-content">
+          <div class="eyebrow">ORGANIZATION WORKSPACE ENCLAVE</div>
+          <div class="page-header-title">
+            <h1 th:text="${workspace.name}">Workspace Name</h1>
+            <span class="badge badge-cipher" th:text="${myRole}">OWNER</span>
+          </div>
+          <p th:text="${workspace.description != null && !workspace.description.isEmpty() ? workspace.description : 'Shared encrypted organization enclave protected with AES-256-GCM and RSA-OAEP.'}"></p>
+        </div>
+        <div class="page-header-actions">
+          <a th:href="@{/workspaces}" class="btn btn-secondary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            All Workspaces
+          </a>
+        </div>
+      </section>
+
+      <!-- One-Time Access Credentials Popup Card -->
+      <section class="card" th:if="${newAccessKey}" style="border: 1px solid #22c55e; background: rgba(34, 197, 94, 0.08); padding: 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+          <div>
+            <div class="eyebrow" style="color:#22c55e;">SHARE THESE CREDENTIALS</div>
+            <h3 style="margin:4px 0 0 0;">Workspace Access ID &amp; Key</h3>
+            <p class="text-sm text-muted" style="margin:4px 0 0 0;">Save or share this password now — for security it is stored as a BCrypt hash and won't be shown again.</p>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+          <div style="background:var(--bg-surface-raised); border:1px solid var(--border-subtle); border-radius:var(--radius-sm); padding:12px;">
+            <div class="text-xs text-muted">Workspace ID</div>
+            <div class="font-mono" style="font-size:1.15rem; font-weight:700; margin-top:4px;" th:text="${newWorkspaceCode}">WS-000000</div>
+          </div>
+          <div style="background:var(--bg-surface-raised); border:1px solid var(--border-subtle); border-radius:var(--radius-sm); padding:12px;">
+            <div class="text-xs text-muted">Access Key / Password</div>
+            <div class="font-mono" style="font-size:1.15rem; font-weight:700; margin-top:4px; color:#22c55e;" th:text="${newAccessKey}">XXXXXXXXXX</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Workspace Metadata Strip -->
+      <section class="card" style="padding: 16px 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.8rem;">
+          <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+            <span>Workspace ID: <strong class="text-primary font-mono" th:text="${workspace.workspaceCode}">WS-000000</strong></span>
+            <span class="text-muted">·</span>
+            <span>Owner: <strong class="text-primary font-mono" th:text="${workspace.owner.username}">owner</strong></span>
+            <span class="text-muted">·</span>
+            <span>Your Role: <span class="badge badge-mono" th:text="${myRole}">OWNER</span></span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span>Members: <strong class="font-mono text-primary" th:text="${#lists.size(members)}">1</strong></span>
+            <span class="text-muted">·</span>
+            <span>Shared Files: <strong class="font-mono text-primary" th:text="${#lists.size(workspaceFiles)}">0</strong></span>
+            <form th:if="${canManageMembers}" th:action="@{'/workspaces/' + ${workspace.id} + '/regenerate-key'}" method="post" style="margin:0;"
+                  onsubmit="return confirm('Generate a new Access Key? The old key will stop working.');">
+              <button type="submit" class="btn btn-secondary btn-sm">Rotate Access Key</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Upload Encrypted File to Workspace -->
+      <section class="card" th:if="${canUpload}">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="eyebrow">ENCRYPT &amp; SHARE</div>
+            <h3 class="card-title">Upload File to Workspace</h3>
+          </div>
+        </div>
+        <div class="card-body">
+          <form th:action="@{'/workspaces/' + ${workspace.id} + '/files'}" method="post" enctype="multipart/form-data"
+                style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <input type="file" name="file" required
+                   style="flex:1; min-width:240px; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-subtle); background:var(--bg-surface-raised); color:var(--text-primary); font-size:0.88rem;">
+            <button type="submit" class="btn btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Encrypt &amp; Share
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Workspace Files Card -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="eyebrow">SHARED REPOSITORY</div>
+            <h3 class="card-title">Workspace Encrypted Files</h3>
+          </div>
+          <span class="badge badge-pill badge-mono" th:text="${#lists.size(workspaceFiles) + ' File(s)'}">0 File(s)</span>
+        </div>
+        <div class="card-body" style="padding: 0;">
+          <div th:if="${#lists.isEmpty(workspaceFiles)}" class="empty-state-card" style="margin: 24px;">
+            <div class="empty-state-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div>
+              <h4 style="margin: 0 0 6px 0; font-size: 1.1rem;">No Shared Files Yet</h4>
+              <p class="text-sm text-muted" style="margin: 0;">Upload a file above to seal and share it with all workspace members.</p>
+            </div>
+          </div>
+
+          <div th:unless="${#lists.isEmpty(workspaceFiles)}" class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>File Name</th>
+                  <th>Uploaded By</th>
+                  <th>Size</th>
+                  <th>SHA-256 Digest</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr th:each="f : ${workspaceFiles}">
+                  <td th:text="${f.originalName}">doc.pdf</td>
+                  <td class="font-mono" th:text="${f.owner.username}">user</td>
+                  <td class="font-mono" th:text="${#numbers.formatDecimal(f.sizeBytes / 1024.0, 1, 1) + ' KB'}">1.0 KB</td>
+                  <td class="font-mono text-xs" th:text="${#strings.abbreviate(f.sha256, 18)}">abc123...</td>
+                  <td style="text-align:right;">
+                    <div style="display:inline-flex; gap:6px; align-items:center;">
+                      <form th:action="@{'/workspaces/' + ${workspace.id} + '/files/' + ${f.id} + '/download'}" method="post" style="margin:0;">
+                        <button type="submit" class="btn btn-secondary btn-sm">Download</button>
+                      </form>
+                      <form th:action="@{'/workspaces/' + ${workspace.id} + '/files/' + ${f.id} + '/verify'}" method="post" style="margin:0;">
+                        <button type="submit" class="btn btn-ghost btn-sm">Verify</button>
+                      </form>
+                      <form th:if="${canDeleteAny or f.owner.username == username}"
+                            th:action="@{'/workspaces/' + ${workspace.id} + '/files/' + ${f.id} + '/delete'}" method="post" style="margin:0;"
+                            onsubmit="return confirm('Permanently delete this encrypted file from the workspace?');">
+                        <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--danger, #ef4444);">Delete</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Member Management Card -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="eyebrow">ACCESS GOVERNANCE</div>
+            <h3 class="card-title">Workspace Members &amp; Roles</h3>
+          </div>
+          <span class="badge badge-pill badge-mono" th:text="${#lists.size(members) + ' Member(s)'}">1 Member(s)</span>
+        </div>
+        <div class="card-body">
+          <form th:if="${canManageMembers}" th:action="@{'/workspaces/' + ${workspace.id} + '/members'}" method="post"
+                style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; align-items:end; margin-bottom:20px;">
+            <div>
+              <label for="memberUser" style="display:block; font-size:0.78rem; margin-bottom:6px;" class="text-muted">Employee Username</label>
+              <input id="memberUser" type="text" name="username" required placeholder="Enter registered username"
+                     style="width:100%; padding:9px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-subtle); background:var(--bg-surface-raised); color:var(--text-primary); font-size:0.88rem;">
+            </div>
+            <div>
+              <label for="memberRole" style="display:block; font-size:0.78rem; margin-bottom:6px;" class="text-muted">Role</label>
+              <select id="memberRole" name="role"
+                      style="width:100%; padding:9px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-subtle); background:var(--bg-surface-raised); color:var(--text-primary); font-size:0.88rem;">
+                <option value="MEMBER">MEMBER (Upload &amp; Download)</option>
+                <option value="VIEWER">VIEWER (Read-Only)</option>
+                <option value="ADMIN">ADMIN (Manage Members &amp; Files)</option>
+              </select>
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary" style="width:100%;">Add Member</button>
+            </div>
+          </form>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th style="text-align:right;" th:if="${canManageMembers}">Manage</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr th:each="m : ${members}">
+                  <td class="font-mono" th:text="${m.user.username}">user</td>
+                  <td>
+                    <span class="badge" th:classappend="${m.role == 'OWNER' || m.role == 'ADMIN' ? 'badge-cipher' : 'badge-mono'}" th:text="${m.role}">MEMBER</span>
+                  </td>
+                  <td style="text-align:right;" th:if="${canManageMembers}">
+                    <div th:if="${m.role != 'OWNER'}" style="display:inline-flex; gap:8px; align-items:center;">
+                      <form th:action="@{'/workspaces/' + ${workspace.id} + '/members/' + ${m.id} + '/role'}" method="post" style="margin:0; display:inline-flex; gap:6px;">
+                        <select name="role" style="padding:4px 8px; border-radius:var(--radius-sm); border:1px solid var(--border-subtle); background:var(--bg-surface-raised); color:var(--text-primary); font-size:0.78rem;">
+                          <option value="ADMIN" th:selected="${m.role == 'ADMIN'}">ADMIN</option>
+                          <option value="MEMBER" th:selected="${m.role == 'MEMBER'}">MEMBER</option>
+                          <option value="VIEWER" th:selected="${m.role == 'VIEWER'}">VIEWER</option>
+                        </select>
+                        <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+                      </form>
+                      <form th:action="@{'/workspaces/' + ${workspace.id} + '/members/' + ${m.id} + '/remove'}" method="post" style="margin:0;"
+                            onsubmit="return confirm('Remove this member from the workspace?');">
+                        <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--danger, #ef4444);">Remove</button>
+                      </form>
+                    </div>
+                    <span th:if="${m.role == 'OWNER'}" class="text-xs text-muted">Primary Owner</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <div th:replace="~{fragments/layout :: footer}"></div>
+  </div>
+</div>
+
+<!-- Crypto Modal -->
+<div th:replace="~{fragments/layout :: crypto-modal}"></div>
+</body>
+</html>

@@ -2,6 +2,7 @@ package com.vgrt.securecloud.service;
 
 import com.vgrt.securecloud.crypto.CryptoService;
 import com.vgrt.securecloud.entity.FileRecord;
+import com.vgrt.securecloud.entity.Workspace;
 import com.vgrt.securecloud.repository.FileRecordRepository;
 import com.vgrt.securecloud.repository.UserAccountRepository;
 import java.nio.file.Files;
@@ -30,6 +31,10 @@ public class FileService {
     }
 
     public FileRecord upload(String username, String originalName, String contentType, byte[] content) throws Exception {
+        return uploadToWorkspace(username, null, originalName, contentType, content);
+    }
+
+    public FileRecord uploadToWorkspace(String username, Workspace workspace, String originalName, String contentType, byte[] content) throws Exception {
         if (content.length == 0) throw new IllegalArgumentException("Choose a file that is not empty.");
         if (content.length > MAX_BYTES) throw new IllegalArgumentException("Files must be 10 MB or smaller.");
         var owner = users.findByUsername(username).orElseThrow();
@@ -46,13 +51,62 @@ public class FileService {
             Files.write(object, encrypted.ciphertext());
             String mediaType = contentType == null || !contentType.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+") || contentType.length() > 128
                     ? "application/octet-stream" : contentType;
-            var saved = files.save(new FileRecord(owner, displayName, key, mediaType, content.length,
+            var saved = files.save(new FileRecord(owner, workspace, displayName, key, mediaType, content.length,
                     encrypted.sha256(), encrypted.nonceBase64(), encrypted.wrappedKeyBase64()));
-            audit.record(username, "FILE_UPLOAD", saved.getId().toString(), "SUCCESS", "Encrypted file stored (AES-256-GCM)");
+            String detail = workspace == null
+                    ? "Encrypted file stored (AES-256-GCM)"
+                    : "Encrypted file stored in workspace '" + workspace.getName() + "' (AES-256-GCM)";
+            audit.record(username, workspace == null ? "FILE_UPLOAD" : "WORKSPACE_FILE_UPLOAD", saved.getId().toString(), "SUCCESS", detail);
             return saved;
         } catch (Exception ex) {
             Files.deleteIfExists(object);
-            audit.record(username, "FILE_UPLOAD", null, "FAILURE", "Upload failed");
+            audit.record(username, workspace == null ? "FILE_UPLOAD" : "WORKSPACE_FILE_UPLOAD", null, "FAILURE", "Upload failed");
+            throw ex;
+        }
+    }
+
+    public DownloadedFile downloadRecord(String username, FileRecord record, String eventType) throws Exception {
+        try {
+            Path object = storageRoot.resolve(record.getStorageKey() + ".bin").normalize();
+            if (!object.getParent().equals(storageRoot)) throw new SecurityException("Invalid storage key");
+            byte[] plaintext = crypto.decrypt(Files.readAllBytes(object), record.getNonceBase64(),
+                    record.getWrappedKeyBase64(), record.getSha256());
+            audit.record(username, eventType, record.getId().toString(), "SUCCESS", "Authorized download completed (SHA-256 Verified)");
+            return new DownloadedFile(record.getOriginalName(), record.getContentType(), plaintext);
+        } catch (Exception ex) {
+            audit.record(username, eventType, record.getId().toString(), "FAILURE", "Decryption or integrity verification failed");
+            throw ex;
+        }
+    }
+
+    public boolean verifyRecordIntegrity(String username, FileRecord record, String eventType) {
+        try {
+            Path object = storageRoot.resolve(record.getStorageKey() + ".bin").normalize();
+            if (!object.getParent().equals(storageRoot) || !Files.exists(object)) {
+                audit.record(username, eventType, record.getId().toString(), "FAILURE", "Object ciphertext missing from disk");
+                return false;
+            }
+            crypto.decrypt(Files.readAllBytes(object), record.getNonceBase64(),
+                    record.getWrappedKeyBase64(), record.getSha256());
+            audit.record(username, eventType, record.getId().toString(), "SUCCESS", "SHA-256 digest re-verified against ciphertext tag");
+            return true;
+        } catch (Exception ex) {
+            audit.record(username, eventType, record.getId().toString(), "FAILURE", "Cryptographic integrity failure or corrupt tag");
+            return false;
+        }
+    }
+
+    public void deleteRecord(String username, FileRecord record, String eventType) throws Exception {
+        try {
+            Path object = storageRoot.resolve(record.getStorageKey() + ".bin").normalize();
+            if (object.getParent().equals(storageRoot)) {
+                Files.deleteIfExists(object);
+            }
+            Long id = record.getId();
+            files.delete(record);
+            audit.record(username, eventType, id.toString(), "SUCCESS", "File ciphertext permanently purged from storage enclave");
+        } catch (Exception ex) {
+            audit.record(username, eventType, record.getId().toString(), "FAILURE", "File purge operation failed");
             throw ex;
         }
     }

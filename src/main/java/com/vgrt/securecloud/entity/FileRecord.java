@@ -18,6 +18,8 @@ public class FileRecord {
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "owner_id", nullable = false)
     private UserAccount owner;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "workspace_id")
+    private Workspace workspace;
     @Column(nullable = false, length = 255)
     private String originalName;
     @Column(nullable = false, unique = true, length = 36)
@@ -38,12 +40,17 @@ public class FileRecord {
     protected FileRecord() {}
     public FileRecord(UserAccount owner, String originalName, String storageKey, String contentType,
                       long sizeBytes, String sha256, String nonceBase64, String wrappedKeyBase64) {
-        this.owner = owner; this.originalName = originalName; this.storageKey = storageKey;
+        this(owner, null, originalName, storageKey, contentType, sizeBytes, sha256, nonceBase64, wrappedKeyBase64);
+    }
+    public FileRecord(UserAccount owner, Workspace workspace, String originalName, String storageKey, String contentType,
+                      long sizeBytes, String sha256, String nonceBase64, String wrappedKeyBase64) {
+        this.owner = owner; this.workspace = workspace; this.originalName = originalName; this.storageKey = storageKey;
         this.contentType = contentType; this.sizeBytes = sizeBytes; this.sha256 = sha256;
         this.nonceBase64 = nonceBase64; this.wrappedKeyBase64 = wrappedKeyBase64;
     }
     public Long getId() { return id; }
     public UserAccount getOwner() { return owner; }
+    public Workspace getWorkspace() { return workspace; }
     public String getOriginalName() { return originalName; }
     public String getStorageKey() { return storageKey; }
     public String getContentType() { return contentType; }
