@@ -98,3 +98,4 @@ java -jar .\target\secure-cloud-0.1.0.jar --generate-crypto-keys
 ## Security Scope & Limitations
 
 This is an educational, single-process prototype. Local demos use in-memory H2 storage and ephemeral RSA keys passed via environment variables (not a hardware security module or external KMS). Features not currently implemented include rate limiting / account lockout, email verification, password reset, data classification labels, retention/auto-expiry rules, and remote cloud object storage adapters. Serve behind HTTPS for any network deployment.
+auther licence are reserved
